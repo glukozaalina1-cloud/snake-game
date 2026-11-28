@@ -4,12 +4,22 @@ import random
 import math
 import json
 import os
+import logging
 
 from settings import *
 from snake import Snake
 from buffs import Food, SpecialItem
 from levels import LEVELS
 
+
+# Запись ошибок и важных событий в game.log
+logging.basicConfig(
+    filename="game.log",
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+    encoding="utf-8
+)
+logger = logging.getLogger(__name__)
 
 pygame.init()
 
@@ -43,24 +53,35 @@ EFFECT_INFO = {
 
 def load_save():
     if os.path.exists(SAVE_FILE):
-        with open(SAVE_FILE, "r") as f:
-            try:
+        try:
+            with open(SAVE_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
-                if "record" not in data:
-                    data["record"] = 0
+            if not isinstance(data, dict):
+                raise ValueError("Файл сохранения должен содержать объект JSON")
 
-                return data
+            if "record" not in data:
+                data["record"] = 0
 
-            except:
-                pass
+            logger.info("Сохранение успешно загружено")
+            return data
+
+        except (OSError, json.JSONDecodeError, ValueError):
+            logger.exception(
+                "Не удалось загрузить save.json. Используются настройки по умолчанию."
+            )
 
     return {"record": 0}
 
 
 def save_game(data):
-    with open(SAVE_FILE, "w") as f:
-        json.dump(data, f)
+    try:
+        with open(SAVE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+
+        logger.info("Игра сохранена")
+    except (OSError, TypeError, ValueError):
+        logger.exception("Не удалось сохранить игру")
 
 
 # --- ЭФФЕКТЫ ---
@@ -1334,34 +1355,41 @@ def play_level(level_num, save_data):
 
 
 def main():
+    logger.info("Игра запущена")
 
-    while True:
+    try:
+        while True:
+            save_data = load_save()
+            level_to_play = draw_menu()
 
-        save_data = load_save()
-        level_to_play = draw_menu()
+            playing = True
+            current_level = level_to_play
 
-        playing = True
-        current_level = level_to_play
+            while playing:
+                result = play_level(
+                    current_level,
+                    save_data
+                )
 
-        while playing:
+                if result == "next":
+                    current_level += 1
 
-            result = play_level(
-                current_level,
-                save_data
-            )
+                    if current_level > 10:
+                        playing = False
 
-            if result == "next":
-
-                current_level += 1
-
-                if current_level > 10:
+                elif result == "menu":
                     playing = False
 
-            elif result == "menu":
-                playing = False
+                elif result == "restart":
+                    pass
 
-            elif result == "restart":
-                pass
+    except Exception:
+        logger.exception("Критическая ошибка во время работы игры")
+        raise
+
+    finally:
+        pygame.quit()
+        logger.info("Игра завершила работу")
 
 
 if __name__ == "__main__":
